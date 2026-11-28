@@ -1,33 +1,27 @@
 package io.github.chipppppppppp.lime.hooks;
 
-import android.app.AndroidAppHelper;
 import android.app.Application;
 import android.app.Notification;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
-import io.github.chipppppppppp.lime.LimeOptions;
+import io.github.chipppppppppp.lime.HookEnv;
 
 public class RemoveReplyMute implements IHook {
     @Override
-    public void hook(LimeOptions limeOptions, XC_LoadPackage.LoadPackageParam loadPackageParam) throws Throwable {
-        if (!limeOptions.removeReplyMute.checked) return;
+    public void hook(HookEnv env) throws Throwable {
+        if (!env.options.removeReplyMute.checked) return;
 
-        XposedHelpers.findAndHookMethod(
+        env.hookMethod(
                 Notification.Builder.class,
                 "addAction",
-                Notification.Action.class,
-                new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                        Application app = AndroidAppHelper.currentApplication();
-                        Notification.Action a = (Notification.Action) param.args[0];
-                        String muteChatString = app.getString(app.getResources().getIdentifier("notification_button_mute", "string", app.getPackageName()));
-                        if (muteChatString.equals(a.title)) {
-                            param.setResult(param.thisObject);
-                        }
+                new Class<?>[]{Notification.Action.class},
+                chain -> {
+                    Application app = env.currentApplication();
+                    Notification.Action a = (Notification.Action) chain.getArg(0);
+                    String muteChatString = app.getString(app.getResources().getIdentifier("notification_button_mute", "string", app.getPackageName()));
+                    if (muteChatString.equals(a.title)) {
+                        return chain.getThisObject();
                     }
+                    return chain.proceed();
                 }
         );
     }

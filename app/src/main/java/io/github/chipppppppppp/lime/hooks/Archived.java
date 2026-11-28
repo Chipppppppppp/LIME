@@ -1,8 +1,5 @@
 package io.github.chipppppppppp.lime.hooks;
 
-import static io.github.chipppppppppp.lime.Main.limeOptions;
-
-import android.app.AndroidAppHelper;
 import android.app.Application;
 import android.content.Context;
 import android.database.Cursor;
@@ -17,60 +14,54 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
-import io.github.chipppppppppp.lime.LimeOptions;
+import io.github.chipppppppppp.lime.HookEnv;
 
 public class Archived implements IHook {
 
     @Override
-    public void hook(LimeOptions limeOptions, XC_LoadPackage.LoadPackageParam loadPackageParam) throws Throwable {
-        if (!limeOptions.archived.checked) return;
+    public void hook(HookEnv env) throws Throwable {
+        if (!env.options.archived.checked) return;
 
-        XposedBridge.hookAllMethods(Application.class, "onCreate", new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                Application appContext = (Application) param.thisObject;
-                if (appContext == null) return;
+        env.hookAllMethods(Application.class, "onCreate", chain -> {
+            Object result = chain.proceed();
+            Application appContext = (Application) chain.getThisObject();
+            if (appContext == null) return result;
 
-                File dbFile = appContext.getDatabasePath("naver_line");
-                if (!dbFile.exists()) return;
+            File dbFile = appContext.getDatabasePath("naver_line");
+            if (!dbFile.exists()) return result;
 
-                SQLiteDatabase.OpenParams dbParams = new SQLiteDatabase.OpenParams.Builder()
-                        .addOpenFlags(SQLiteDatabase.OPEN_READWRITE)
-                        .build();
-                SQLiteDatabase db = SQLiteDatabase.openDatabase(dbFile, dbParams);
+            SQLiteDatabase.OpenParams dbParams = new SQLiteDatabase.OpenParams.Builder()
+                    .addOpenFlags(SQLiteDatabase.OPEN_READWRITE)
+                    .build();
+            SQLiteDatabase db = SQLiteDatabase.openDatabase(dbFile, dbParams);
 
-                hookSAMethod(loadPackageParam, db, appContext);
-                hookMessageDeletion(loadPackageParam, appContext, db, appContext);
-            }
+            hookSAMethod(env, db, appContext);
+            hookMessageDeletion(env, appContext, db, appContext);
+            return result;
         });
     }
 
-    private void hookMessageDeletion(XC_LoadPackage.LoadPackageParam loadPackageParam, Context context, SQLiteDatabase db, Context moduleContext) {
-        if (!limeOptions.archived.checked) return;
+    private void hookMessageDeletion(HookEnv env, Context context, SQLiteDatabase db, Context moduleContext) throws Throwable {
+        if (!env.options.archived.checked) return;
 
         try {
-            XposedBridge.hookAllMethods(
-                    loadPackageParam.classLoader.loadClass(Constants.REQUEST_HOOK.className),
+            env.hookAllMethods(
+                    env.findClass(Constants.REQUEST_HOOK.className),
                     Constants.REQUEST_HOOK.methodName,
-                    new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                            String paramValue = String.valueOf(param.args[1]);
-                            String talkId = extractTalkId(paramValue);
-                            if (talkId == null) return;
+                    chain -> {
+                        Object result = chain.proceed();
+                        String paramValue = String.valueOf(chain.getArg(1));
+                        String talkId = extractTalkId(paramValue);
+                        if (talkId == null) return result;
 
-                            if (paramValue.contains("hidden:true")) {
-                                saveTalkIdToFile(talkId, context);
-                            } else if (paramValue.contains("hidden:false")) {
-                                deleteTalkIdFromFile(talkId, context);
-                            }
-
-                            updateArchivedChatsFromFile(db, context, moduleContext);
+                        if (paramValue.contains("hidden:true")) {
+                            saveTalkIdToFile(talkId, context);
+                        } else if (paramValue.contains("hidden:false")) {
+                            deleteTalkIdFromFile(talkId, context);
                         }
+
+                        updateArchivedChatsFromFile(db, context, moduleContext);
+                        return result;
                     });
         } catch (ClassNotFoundException ignored) {
         }
@@ -101,32 +92,30 @@ public class Archived implements IHook {
         }
     }
 
-    private void hookSAMethod(XC_LoadPackage.LoadPackageParam loadPackageParam, SQLiteDatabase db, Context context) {
-        Class<?> targetClass = XposedHelpers.findClass(Constants.ARCHIVE_HOOK.className, loadPackageParam.classLoader);
+    private void hookSAMethod(HookEnv env, SQLiteDatabase db, Context context) throws Throwable {
+        Class<?> targetClass = env.findClass(Constants.ARCHIVE_HOOK.className);
 
-        XposedBridge.hookAllMethods(targetClass, "invokeSuspend", new XC_MethodHook() {
-            @Override
-            protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                Context appContext = AndroidAppHelper.currentApplication();
-                if (appContext == null) return;
+        env.hookAllMethods(targetClass, "invokeSuspend", chain -> {
+            Context appContext = env.currentApplication();
+            if (appContext == null) return chain.proceed();
 
-                File dbFile = appContext.getDatabasePath("naver_line");
-                if (!dbFile.exists()) return;
+            File dbFile = appContext.getDatabasePath("naver_line");
+            if (!dbFile.exists()) return chain.proceed();
 
-                SQLiteDatabase.OpenParams dbParams = new SQLiteDatabase.OpenParams.Builder()
-                        .addOpenFlags(SQLiteDatabase.OPEN_READWRITE)
-                        .build();
-                SQLiteDatabase db = SQLiteDatabase.openDatabase(dbFile, dbParams);
+            SQLiteDatabase.OpenParams dbParams = new SQLiteDatabase.OpenParams.Builder()
+                    .addOpenFlags(SQLiteDatabase.OPEN_READWRITE)
+                    .build();
+            SQLiteDatabase openedDb = SQLiteDatabase.openDatabase(dbFile, dbParams);
 
-                List<String> chatIds = readChatIdsFromFile(appContext, context);
-                for (String chatId : chatIds) {
-                    if (!chatId.isEmpty()) {
-                        updateIsArchived(db, chatId);
-                    }
+            List<String> chatIds = readChatIdsFromFile(appContext, context);
+            for (String chatId : chatIds) {
+                if (!chatId.isEmpty()) {
+                    updateIsArchived(openedDb, chatId);
                 }
-
-                if (db != null) db.close();
             }
+
+            if (openedDb != null) openedDb.close();
+            return chain.proceed();
         });
     }
 

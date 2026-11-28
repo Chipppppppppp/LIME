@@ -6,7 +6,6 @@ import android.app.AlertDialog;
 import android.app.Application;
 import android.content.ContentValues;
 import android.content.Context;
-import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
@@ -38,11 +37,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
-import io.github.chipppppppppp.lime.LimeOptions;
+import io.github.chipppppppppp.lime.HookEnv;
 import io.github.chipppppppppp.lime.R;
 
 public class ReadChecker implements IHook {
@@ -53,74 +48,71 @@ public class ReadChecker implements IHook {
     private String currentGroupId = null;
 
     @Override
-    public void hook(LimeOptions limeOptions, XC_LoadPackage.LoadPackageParam loadPackageParam) throws Throwable {
-        if (!limeOptions.ReadChecker.checked) return;
-        XposedHelpers.findAndHookMethod(Application.class, "onCreate", new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                Application appContext = (Application) param.thisObject;
+    public void hook(HookEnv env) throws Throwable {
+        if (!env.options.ReadChecker.checked) return;
+        env.hookMethod(Application.class, "onCreate", new Class<?>[0], chain -> {
+            Object result = chain.proceed();
+            Application appContext = (Application) chain.getThisObject();
 
 
-                if (appContext == null) {
-                    return;
-                }
-
-
-                File dbFile3 = appContext.getDatabasePath("naver_line");
-                File dbFile4 = appContext.getDatabasePath("contact");
-
-
-                if (dbFile3.exists() && dbFile4.exists()) {
-                    SQLiteDatabase.OpenParams.Builder builder1 = new SQLiteDatabase.OpenParams.Builder();
-                    builder1.addOpenFlags(SQLiteDatabase.OPEN_READWRITE);
-                    SQLiteDatabase.OpenParams dbParams1 = builder1.build();
-
-
-                    SQLiteDatabase.OpenParams.Builder builder2 = new SQLiteDatabase.OpenParams.Builder();
-                    builder2.addOpenFlags(SQLiteDatabase.OPEN_READWRITE);
-                    SQLiteDatabase.OpenParams dbParams2 = builder2.build();
-
-
-                    db3 = SQLiteDatabase.openDatabase(dbFile3, dbParams1);
-                    db4 = SQLiteDatabase.openDatabase(dbFile4, dbParams2);
-
-
-                    initializeLimeDatabase(appContext);
-                    catchNotification(loadPackageParam, db3, db4, appContext);
-                }
+            if (appContext == null) {
+                return result;
             }
+
+
+            File dbFile3 = appContext.getDatabasePath("naver_line");
+            File dbFile4 = appContext.getDatabasePath("contact");
+
+
+            if (dbFile3.exists() && dbFile4.exists()) {
+                SQLiteDatabase.OpenParams.Builder builder1 = new SQLiteDatabase.OpenParams.Builder();
+                builder1.addOpenFlags(SQLiteDatabase.OPEN_READWRITE);
+                SQLiteDatabase.OpenParams dbParams1 = builder1.build();
+
+
+                SQLiteDatabase.OpenParams.Builder builder2 = new SQLiteDatabase.OpenParams.Builder();
+                builder2.addOpenFlags(SQLiteDatabase.OPEN_READWRITE);
+                SQLiteDatabase.OpenParams dbParams2 = builder2.build();
+
+
+                db3 = SQLiteDatabase.openDatabase(dbFile3, dbParams1);
+                db4 = SQLiteDatabase.openDatabase(dbFile4, dbParams2);
+
+
+                initializeLimeDatabase(env, appContext);
+                catchNotification(env, db3, db4, appContext);
+            }
+            return result;
         });
 
 
-        Class<?> chatHistoryRequestClass = XposedHelpers.findClass("com.linecorp.line.chat.request.ChatHistoryRequest", loadPackageParam.classLoader);
-        XposedHelpers.findAndHookMethod(chatHistoryRequestClass, "getChatId", new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                String chatId = (String) param.getResult();
-                // XposedBridge.log(chatId);
-                if (groupExists(chatId)) {
-                    shouldHookOnCreate = true;
-                    currentGroupId = chatId;
-                } else {
-                    shouldHookOnCreate = false;
-                    currentGroupId = null;
-                }
+        Class<?> chatHistoryRequestClass = env.findClass("com.linecorp.line.chat.request.ChatHistoryRequest");
+        env.hookMethod(chatHistoryRequestClass, "getChatId", new Class<?>[0], chain -> {
+            Object result = chain.proceed();
+            String chatId = (String) result;
+            // env.log(chatId);
+            if (groupExists(chatId)) {
+                shouldHookOnCreate = true;
+                currentGroupId = chatId;
+            } else {
+                shouldHookOnCreate = false;
+                currentGroupId = null;
             }
+            return result;
         });
 
 
-        Class<?> chatHistoryActivityClass = XposedHelpers.findClass("jp.naver.line.android.activity.chathistory.ChatHistoryActivity", loadPackageParam.classLoader);
-        XposedHelpers.findAndHookMethod(chatHistoryActivityClass, "onCreate", Bundle.class, new XC_MethodHook() {
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                if (shouldHookOnCreate && currentGroupId != null) {
+        Class<?> chatHistoryActivityClass = env.findClass("jp.naver.line.android.activity.chathistory.ChatHistoryActivity");
+        env.hookMethod(chatHistoryActivityClass, "onCreate", new Class<?>[]{Bundle.class}, chain -> {
+            Object result = chain.proceed();
+            if (shouldHookOnCreate && currentGroupId != null) {
 
-                    if (!isNotGroup(currentGroupId)) {
-                        Activity activity = (Activity) param.thisObject;
-                        addButton(activity);
-                    }
+                if (!isNotGroup(currentGroupId)) {
+                    Activity activity = (Activity) chain.getThisObject();
+                    addButton(activity);
                 }
             }
+            return result;
         });
 
 
@@ -128,7 +120,7 @@ public class ReadChecker implements IHook {
 
     private boolean groupExists(String groupId) {
         if (limeDatabase == null) {
-            // XposedBridge.log("Database is not initialized.");
+            // env.log("Database is not initialized.");
             return false;
         }
 
@@ -144,7 +136,7 @@ public class ReadChecker implements IHook {
 
     private boolean isNotGroup(String groupId) {
         if (limeDatabase == null) {
-            // XposedBridge.log("Database is not initialized.");
+            // env.log("Database is not initialized.");
             return true;
         }
 
@@ -155,7 +147,8 @@ public class ReadChecker implements IHook {
         boolean noGroup = true;
 
         if (cursor.moveToFirst()) {
-            String groupName = cursor.getString(cursor.getColumnIndex("group_name"));
+            int groupNameIndex = cursor.getColumnIndex("group_name");
+            String groupName = groupNameIndex != -1 ? cursor.getString(groupNameIndex) : null;
             noGroup = groupName == null || groupName.isEmpty();
         }
 
@@ -205,9 +198,13 @@ public class ReadChecker implements IHook {
         Map<String, DataItem> dataItemMap = new HashMap<>();
 
         while (cursor.moveToNext()) {
-            String serverId = cursor.getString(0);
-            String content = cursor.getString(1);
-            String createdTime = cursor.getString(2);
+            int serverIdIndex = cursor.getColumnIndex("server_id");
+            int contentIndex = cursor.getColumnIndex("content");
+            int createdTimeIndex = cursor.getColumnIndex("created_time");
+
+            String serverId = serverIdIndex != -1 ? cursor.getString(serverIdIndex) : "";
+            String content = contentIndex != -1 ? cursor.getString(contentIndex) : "";
+            String createdTime = createdTimeIndex != -1 ? cursor.getString(createdTimeIndex) : "";
 
             List<String> user_nameList = getuser_namesForServerId(serverId);
 
@@ -318,37 +315,44 @@ public class ReadChecker implements IHook {
         }
     }
 
-    private void catchNotification(XC_LoadPackage.LoadPackageParam loadPackageParam, SQLiteDatabase db3, SQLiteDatabase db4, Context appContext) {
+    private void catchNotification(HookEnv env, SQLiteDatabase db3, SQLiteDatabase db4, Context appContext) throws Throwable {
         try {
-            XposedBridge.hookAllMethods(
-                    loadPackageParam.classLoader.loadClass(Constants.NOTIFICATION_READ_HOOK.className),
-                    "invokeSuspend",
-                    new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                            String paramValue = param.args[0].toString();
-                            // XposedBridge.log(paramValue);
-                            if (appContext == null) {
-                                // XposedBridge.log("appContext is null!");
-                                return;
-                            }
-
-                            Context moduleContext;
-                            try {
-                                moduleContext = appContext.createPackageContext(
-                                        "io.github.chipppppppppp.lime", Context.CONTEXT_IGNORE_SECURITY);
-                            } catch (PackageManager.NameNotFoundException e) {
-                                // XposedBridge.log("Failed to create package context: " + e.getMessage());
-                                return;
-                            }
-
-                            if (paramValue != null && paramValue.contains("type:NOTIFIED_READ_MESSAGE")) {
-                                List<String> messages = extractMessages(paramValue);
-                                for (String message : messages) {
-                                    fetchDataAndSave(db3, db4, message, appContext, moduleContext);
-                                }
+            env.hookAllMethods(
+                    env.findClass(Constants.NOTIFICATION_READ_HOOK.className),
+                    Constants.NOTIFICATION_READ_HOOK.methodName,
+                    chain -> {
+                        Object result = chain.proceed();
+                        // The Operation (thrift struct) may not be the first argument; find it by content
+                        String paramValue = null;
+                        for (Object arg : chain.getArgs()) {
+                            if (arg == null) continue;
+                            String s = arg.toString();
+                            if (s.contains("type:NOTIFIED_READ_MESSAGE")) {
+                                paramValue = s;
+                                break;
                             }
                         }
+                        // env.log(paramValue);
+                        if (appContext == null) {
+                            // env.log("appContext is null!");
+                            return result;
+                        }
+
+                        Context moduleContext;
+                        try {
+                            moduleContext = env.moduleContext();
+                        } catch (Throwable e) {
+                            // env.log("Failed to create package context: " + e.getMessage());
+                            return result;
+                        }
+
+                        if (paramValue != null && paramValue.contains("type:NOTIFIED_READ_MESSAGE")) {
+                            List<String> messages = extractMessages(paramValue);
+                            for (String message : messages) {
+                                fetchDataAndSave(env, db3, db4, message, appContext, moduleContext);
+                            }
+                        }
+                        return result;
                     }
             );
         } catch (ClassNotFoundException e) {
@@ -368,7 +372,7 @@ public class ReadChecker implements IHook {
         return messages;
     }
 
-    private void fetchDataAndSave(SQLiteDatabase db3, SQLiteDatabase db4, String paramValue, Context context, Context moduleContext) {
+    private void fetchDataAndSave(HookEnv env, SQLiteDatabase db3, SQLiteDatabase db4, String paramValue, Context context, Context moduleContext) {
         File dbFile = new File(context.getFilesDir(), "data_log.txt");
 
         try {
@@ -409,15 +413,15 @@ public class ReadChecker implements IHook {
 
             String finalContent = (content != null && !content.isEmpty()) ? content : (!mediaDescription.isEmpty() ? mediaDescription : "No content:" + serverId);
 
-            saveData(groupId, serverId, checkedUser, groupName, finalContent, user_name, timeFormatted, context);
-            markPreviousMessagesAsRead(groupId, checkedUser, timeEpochStr, context);
+            saveData(env, groupId, serverId, checkedUser, groupName, finalContent, user_name, timeFormatted, context);
+            markPreviousMessagesAsRead(env, groupId, checkedUser, timeEpochStr, context);
         } catch (Exception e) {
             Log.e("fetchDataAndSave", "Unexpected error:", e);
         }
     }
 
-    private void markPreviousMessagesAsRead(String groupId, String checkedUser, String timeEpochStr, Context context) {
-        initializeLimeDatabase(context);
+    private void markPreviousMessagesAsRead(HookEnv env, String groupId, String checkedUser, String timeEpochStr, Context context) {
+        initializeLimeDatabase(env, context);
 
         try {
             String query = "SELECT server_id, content, created_time, user_name FROM group_messages " +
@@ -425,10 +429,15 @@ public class ReadChecker implements IHook {
             Cursor cursor = limeDatabase.rawQuery(query, new String[]{groupId, timeEpochStr, "%" + checkedUser + "%"});
 
             while (cursor.moveToNext()) {
-                String previousServerId = cursor.getString(cursor.getColumnIndex("server_id"));
-                String previousContent = cursor.getString(cursor.getColumnIndex("content"));
-                String previousTimeEpochStr = cursor.getString(cursor.getColumnIndex("created_time"));
-                String previousUserName = cursor.getString(cursor.getColumnIndex("user_name"));
+                int serverIdIndex = cursor.getColumnIndex("server_id");
+                int contentIndex = cursor.getColumnIndex("content");
+                int createdTimeIndex = cursor.getColumnIndex("created_time");
+                int userNameIndex = cursor.getColumnIndex("user_name");
+
+                String previousServerId = serverIdIndex != -1 ? cursor.getString(serverIdIndex) : "";
+                String previousContent = contentIndex != -1 ? cursor.getString(contentIndex) : "";
+                String previousTimeEpochStr = createdTimeIndex != -1 ? cursor.getString(createdTimeIndex) : "";
+                String previousUserName = userNameIndex != -1 ? cursor.getString(userNameIndex) : "";
                 String previousTimeFormatted = formatMessageTime(previousTimeEpochStr);
 
                 String updatedUserName = previousUserName + (previousUserName.isEmpty() ? "" : "\n") + checkedUser;
@@ -439,7 +448,7 @@ public class ReadChecker implements IHook {
                 limeDatabase.update("group_messages", values, "group_id=? AND server_id=?",
                         new String[]{groupId, previousServerId});
 
-                // XposedBridge.log("Marked as read in lime_data.db: Group_id: " + groupId + ", Server_id: " + previousServerId + ", Updated user_name: " + updatedUserName);
+                // env.log("Marked as read in lime_data.db: Group_id: " + groupId + ", Server_id: " + previousServerId + ", Updated user_name: " + updatedUserName);
             }
             cursor.close();
 
@@ -493,13 +502,13 @@ public class ReadChecker implements IHook {
             writer.append("Missing serverId in paramValue:").append(paramValue).append("\n");
             writer.close();
         } catch (IOException e) {
-            // XposedBridge.log("Error writing paramValue to file: " + e.getMessage());
+            // env.log("Error writing paramValue to file: " + e.getMessage());
         }
     }
 
     private String queryDatabase(SQLiteDatabase db, String query, String... selectionArgs) {
         if (db == null) {
-            // XposedBridge.log("Database is not initialized.");
+            // env.log("Database is not initialized.");
             return null;
         }
         Cursor cursor = db.rawQuery(query, selectionArgs);
@@ -511,15 +520,15 @@ public class ReadChecker implements IHook {
         return result;
     }
 
-    private void initializeLimeDatabase(Context context) {
+    private void initializeLimeDatabase(HookEnv env, Context context) {
         // 旧データベースファイルの確認と削除
         File oldDbFile = new File(context.getFilesDir(), "lime_data.db");
         if (oldDbFile.exists()) {
             boolean deleted = oldDbFile.delete();
             if (deleted) {
-                XposedBridge.log("Old database file lime_data.db deleted.");
+                env.log("Old database file lime_data.db deleted.");
             } else {
-                XposedBridge.log("Failed to delete old database file lime_data.db.");
+                env.log("Failed to delete old database file lime_data.db.");
             }
         }
         // 新しいデータベースファイルの初期化
@@ -538,10 +547,10 @@ public class ReadChecker implements IHook {
                 ");";
 
         limeDatabase.execSQL(createGroupTable);
-        // XposedBridge.log("Database initialized and group_messages table created.");
+        // env.log("Database initialized and group_messages table created.");
     }
 
-    private void saveData(String groupId, String serverId, String checkedUser, String groupName, String content, String user_name, String createdTime, Context context) {
+    private void saveData(HookEnv env, String groupId, String serverId, String checkedUser, String groupName, String content, String user_name, String createdTime, Context context) {
         File dbFile = new File(context.getFilesDir(), "operation_log.txt");
 
         if (limeDatabase == null) {
@@ -565,11 +574,11 @@ public class ReadChecker implements IHook {
                         ContentValues values = new ContentValues();
                         values.put("user_name", updatedUserName);
                         limeDatabase.update("group_messages", values, "server_id=? AND checked_user=?", new String[]{serverId, checkedUser});
-                        // XposedBridge.log("User name updated for server_id: " + serverId + ", checked_user: " + checkedUser);
+                        // env.log("User name updated for server_id: " + serverId + ", checked_user: " + checkedUser);
                     }
                 } else {
                     // 新しいレコードを挿入
-                    insertNewRecord(groupId, serverId, checkedUser, groupName, content, "-" + user_name, createdTime);
+                    insertNewRecord(env, groupId, serverId, checkedUser, groupName, content, "-" + user_name, createdTime);
                 }
 
                 // 同じ groupId 内の他のレコードの user_name カラムを更新
@@ -592,8 +601,11 @@ public class ReadChecker implements IHook {
             cursor = limeDatabase.rawQuery(selectOtherQuery, new String[]{groupId, "%-" + user_name + "%"});
 
             while (cursor.moveToNext()) {
-                String serverId = cursor.getString(cursor.getColumnIndex("server_id"));
-                String existingUserName = cursor.getString(cursor.getColumnIndex("user_name"));
+                int serverIdIndex = cursor.getColumnIndex("server_id");
+                int userNameIndex = cursor.getColumnIndex("user_name");
+
+                String serverId = serverIdIndex != -1 ? cursor.getString(serverIdIndex) : "";
+                String existingUserName = userNameIndex != -1 ? cursor.getString(userNameIndex) : "";
 
                 // `user_name`にすでに同じ名前がないかチェック
                 if (!existingUserName.contains(user_name)) {
@@ -602,7 +614,7 @@ public class ReadChecker implements IHook {
                     values.put("user_name", updatedUserName);
 
                     limeDatabase.update("group_messages", values, "group_id=? AND server_id=?", new String[]{groupId, serverId});
-                    // XposedBridge.log("Updated user_name for other records in group_id: " + groupId + ", server_id: " + serverId);
+                    // env.log("Updated user_name for other records in group_id: " + groupId + ", server_id: " + serverId);
                 }
             }
         } catch (Exception e) {
@@ -614,13 +626,13 @@ public class ReadChecker implements IHook {
         }
     }
 
-    private void insertNewRecord(String groupId, String serverId, String checkedUser, String groupName, String content, String user_name, String createdTime) {
+    private void insertNewRecord(HookEnv env, String groupId, String serverId, String checkedUser, String groupName, String content, String user_name, String createdTime) {
         try {
             String insertQuery = "INSERT INTO group_messages(group_id, server_id, checked_user, group_name, content, user_name, created_time)" +
                     "VALUES(?, ?, ?, ?, ?, ?, ?);";
             limeDatabase.execSQL(insertQuery, new Object[]{groupId, serverId, checkedUser, groupName, content, user_name, createdTime});
 
-            XposedBridge.log("Saved to DB: Group_Id: " + groupId + ", Server_id: " + serverId + ", Checked_user: " + checkedUser +
+            env.log("Saved to DB: Group_Id: " + groupId + ", Server_id: " + serverId + ", Checked_user: " + checkedUser +
                     ", Group_Name: " + groupName + ", Content: " + content + ", user_name: " + user_name + ", Created_Time: " + createdTime);
         } catch (Exception e) {
             Log.e("insertNewRecord", "Error saving data to database:", e);

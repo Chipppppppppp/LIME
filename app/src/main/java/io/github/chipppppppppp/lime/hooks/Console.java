@@ -1,9 +1,15 @@
 package io.github.chipppppppppp.lime.hooks;
 
-import de.robv.android.xposed.XposedBridge;
+import io.github.chipppppppppp.lime.HookEnv;
 
 public class Console {
+    private final HookEnv env;
+
+    public Console(HookEnv env) {
+        this.env = env;
+    }
+
     public void log(Object arg) {
-        XposedBridge.log(String.valueOf(arg));
+        env.log(String.valueOf(arg));
     }
 }

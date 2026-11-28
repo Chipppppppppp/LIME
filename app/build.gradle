@@ -4,16 +4,16 @@ plugins {
 
 android {
     namespace 'io.github.chipppppppppp.lime'
-    compileSdk 35
+    compileSdk 37
 
     defaultConfig {
         minSdk 28
         targetSdk 35
-        versionCode 18
-        versionName "1.12.1"
+        versionCode 20
+        versionName "1.14.0"
         multiDexEnabled false
         proguardFiles += 'proguard-rules.pro'
-        buildConfigField 'String', 'HOOK_TARGET_VERSION', '"150000454"'
+        buildConfigField 'String', 'HOOK_TARGET_VERSION', '"261820153"'
     }
 
     signingConfigs {
@@ -67,7 +67,8 @@ android {
 }
 
 dependencies {
-    compileOnly 'de.robv.android.xposed:api:82'
+    compileOnly 'io.github.libxposed:api:102.0.0'
+    implementation 'io.github.libxposed:service:102.0.0'
     implementation 'androidx.browser:browser:1.8.0'
     implementation 'org.mozilla:rhino:1.8.0'
 }

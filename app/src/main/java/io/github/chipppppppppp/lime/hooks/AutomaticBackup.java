@@ -14,24 +14,19 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
-import io.github.chipppppppppp.lime.LimeOptions;
+import io.github.chipppppppppp.lime.HookEnv;
 
 public class AutomaticBackup implements IHook {
     @Override
-    public void hook(LimeOptions limeOptions, XC_LoadPackage.LoadPackageParam loadPackageParam) throws Throwable {
+    public void hook(HookEnv env) throws Throwable {
 
-        XposedHelpers.findAndHookMethod("jp.naver.line.android.activity.schemeservice.LineSchemeServiceActivity",
-                loadPackageParam.classLoader, "onCreate", Bundle.class, new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                        Intent intent = ((Activity) param.thisObject).getIntent();
-                        XposedBridge.log("onCreate Intent action: " + intent.getAction());
-                        handleIntent(intent, param.thisObject);
-                    }
+        env.hookMethod(env.findClass("jp.naver.line.android.activity.schemeservice.LineSchemeServiceActivity"),
+                "onCreate", new Class<?>[]{Bundle.class}, chain -> {
+                    Object result = chain.proceed();
+                    Intent intent = ((Activity) chain.getThisObject()).getIntent();
+                    env.log("onCreate Intent action: " + intent.getAction());
+                    handleIntent(intent, chain.getThisObject());
+                    return result;
                 });
     }
 

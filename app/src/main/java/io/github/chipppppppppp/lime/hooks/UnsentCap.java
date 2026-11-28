@@ -1,11 +1,9 @@
 package io.github.chipppppppppp.lime.hooks;
 
 import android.app.AlertDialog;
-import android.app.AndroidAppHelper;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Color;
@@ -32,11 +30,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedBridge;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
-import io.github.chipppppppppp.lime.LimeOptions;
+import io.github.chipppppppppp.lime.HookEnv;
 import io.github.chipppppppppp.lime.R;
 
 public class UnsentCap implements IHook {
@@ -46,70 +40,172 @@ public class UnsentCap implements IHook {
     public static final String Unresolved_Ids = "Unresolved_Ids.txt";
     SQLiteDatabase db1 = null;
     SQLiteDatabase db2 = null;
+    private HookEnv env;
 
     @Override
-    public void hook(LimeOptions limeOptions, XC_LoadPackage.LoadPackageParam loadPackageParam) throws Throwable {
-        if (!limeOptions.preventUnsendMessage.checked) return;
+    public void hook(HookEnv env) throws Throwable {
+        if (!env.options.preventUnsendMessage.checked) return;
+        this.env = env;
 
-        XposedBridge.hookAllConstructors(
-                loadPackageParam.classLoader.loadClass("jp.naver.line.android.common.view.listview.PopupListView"),
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                        ViewGroup viewGroup = (ViewGroup) param.thisObject;
-                        Context appContext = viewGroup.getContext();
-                        Context moduleContext = AndroidAppHelper.currentApplication().createPackageContext(
-                                "io.github.chipppppppppp.lime", Context.CONTEXT_IGNORE_SECURITY);
+        env.hookAllConstructors(
+                env.findClass("jp.naver.line.android.common.view.listview.PopupListView"),
+                chain -> {
+                    Object result = chain.proceed();
+                    ViewGroup viewGroup = (ViewGroup) chain.getThisObject();
+                    Context appContext = viewGroup.getContext();
+                    Context moduleContext = env.moduleContext();
 
-                        RelativeLayout container = new RelativeLayout(appContext);
-                        container.setLayoutParams(new RelativeLayout.LayoutParams(
-                                RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT));
+                    RelativeLayout container = new RelativeLayout(appContext);
+                    container.setLayoutParams(new RelativeLayout.LayoutParams(
+                            RelativeLayout.LayoutParams.MATCH_PARENT, RelativeLayout.LayoutParams.WRAP_CONTENT));
 
-                        Button openFileButton = new Button(appContext);
-                        openFileButton.setText(moduleContext.getResources().getString(R.string.confirm_messages));
-                        openFileButton.setTextSize(12);
-                        openFileButton.setTextColor(Color.BLACK);
-                        openFileButton.setId(View.generateViewId());
+                    Button openFileButton = new Button(appContext);
+                    openFileButton.setText(moduleContext.getResources().getString(R.string.confirm_messages));
+                    openFileButton.setTextSize(12);
+                    openFileButton.setTextColor(Color.BLACK);
+                    openFileButton.setId(View.generateViewId());
 
-                        RelativeLayout.LayoutParams buttonParams = new RelativeLayout.LayoutParams(
-                                RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
-                        buttonParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
-                        container.addView(openFileButton, buttonParams);
+                    RelativeLayout.LayoutParams buttonParams = new RelativeLayout.LayoutParams(
+                            RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+                    buttonParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
+                    container.addView(openFileButton, buttonParams);
 
-                        Button clearFileButton = new Button(appContext);
-                        clearFileButton.setText(moduleContext.getResources().getString(R.string.delete_messages));
-                        clearFileButton.setTextSize(12);
-                        clearFileButton.setTextColor(Color.RED);
-                        clearFileButton.setId(View.generateViewId());
+                    Button clearFileButton = new Button(appContext);
+                    clearFileButton.setText(moduleContext.getResources().getString(R.string.delete_messages));
+                    clearFileButton.setTextSize(12);
+                    clearFileButton.setTextColor(Color.RED);
+                    clearFileButton.setId(View.generateViewId());
 
-                        RelativeLayout.LayoutParams clearButtonParams = new RelativeLayout.LayoutParams(
-                                RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
-                        clearButtonParams.addRule(RelativeLayout.BELOW, openFileButton.getId());
-                        clearButtonParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
-                        container.addView(clearFileButton, clearButtonParams);
+                    RelativeLayout.LayoutParams clearButtonParams = new RelativeLayout.LayoutParams(
+                            RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT);
+                    clearButtonParams.addRule(RelativeLayout.BELOW, openFileButton.getId());
+                    clearButtonParams.addRule(RelativeLayout.CENTER_HORIZONTAL);
+                    container.addView(clearFileButton, clearButtonParams);
 
-                        openFileButton.setOnClickListener(v -> {
-                            File backupFile = new File(appContext.getFilesDir(), Main_backup);
-                            if (!backupFile.exists()) {
-                                try {
-                                    backupFile.createNewFile();
-                                } catch (IOException ignored) {
-                                    Toast.makeText(appContext, moduleContext.getResources().getString(R.string.file_creation_failed), Toast.LENGTH_SHORT).show();
-                                    return;
-                                }
+                    openFileButton.setOnClickListener(v -> {
+                        File backupFile = new File(appContext.getFilesDir(), Main_backup);
+                        if (!backupFile.exists()) {
+                            try {
+                                backupFile.createNewFile();
+                            } catch (IOException ignored) {
+                                Toast.makeText(appContext, moduleContext.getResources().getString(R.string.file_creation_failed), Toast.LENGTH_SHORT).show();
+                                return;
                             }
+                        }
 
-                            if (backupFile.length() > 0) {
-                                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(backupFile)))) {
+                        if (backupFile.length() > 0) {
+                            try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(backupFile)))) {
+                                StringBuilder output = new StringBuilder();
+                                String line;
+                                while ((line = reader.readLine()) != null) {
+                                    output.append(line).append("\n");
+                                }
+
+                                HorizontalScrollView horizontalScrollView = new HorizontalScrollView(appContext);
+                                ScrollView verticalScrollView = new ScrollView(appContext);
+                                TextView textView = new TextView(appContext);
+                                textView.setText(output.toString());
+                                textView.setMaxLines(Integer.MAX_VALUE);
+                                textView.setHorizontallyScrolling(true);
+                                textView.setHorizontalScrollBarEnabled(true);
+
+                                horizontalScrollView.addView(textView);
+                                verticalScrollView.addView(horizontalScrollView);
+
+                                new AlertDialog.Builder(appContext)
+                                        .setTitle(moduleContext.getResources().getString(R.string.backup))
+                                        .setView(verticalScrollView)
+                                        .setPositiveButton(moduleContext.getResources().getString(R.string.positive_button), null)
+                                        .create()
+                                        .show();
+                            } catch (IOException ignored) {
+                                Toast.makeText(appContext, moduleContext.getResources().getString(R.string.failed_read_backup_file, Main_backup), Toast.LENGTH_SHORT).show();
+                            }
+                        } else {
+                            Toast.makeText(appContext, moduleContext.getResources().getString(R.string.no_backup_found), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+
+                    clearFileButton.setOnClickListener(v -> new AlertDialog.Builder(appContext)
+                            .setTitle(moduleContext.getResources().getString(R.string.confirm))
+                            .setMessage(moduleContext.getResources().getString(R.string.confirm_delete))
+                            .setPositiveButton(moduleContext.getResources().getString(R.string.yes), (dialog, which) -> {
+                                File backupFile = new File(appContext.getFilesDir(), Main_backup);
+                                if (backupFile.exists()) {
+                                    try (BufferedWriter writer = new BufferedWriter(new FileWriter(backupFile))) {
+                                        writer.write("");
+                                        Toast.makeText(appContext, moduleContext.getResources().getString(R.string.file_content_deleted), Toast.LENGTH_SHORT).show();
+                                    } catch (IOException ignored) {
+                                        Toast.makeText(appContext, moduleContext.getResources().getString(R.string.file_delete_failed), Toast.LENGTH_SHORT).show();
+                                    }
+                                } else {
+                                    Toast.makeText(appContext, moduleContext.getResources().getString(R.string.file_not_found), Toast.LENGTH_SHORT).show();
+                                }
+                            })
+                            .setNegativeButton(moduleContext.getResources().getString(R.string.no), null)
+                            .create()
+                            .show());
+
+                    ((ListView) viewGroup.getChildAt(0)).addFooterView(container);
+                    return result;
+                }
+        );
+
+        env.hookMethod(
+                env.findClass("com.linecorp.line.chatlist.view.fragment.ChatListPageFragment"),
+                "onCreateView",
+                new Class<?>[]{LayoutInflater.class, ViewGroup.class, android.os.Bundle.class},
+                chain -> {
+                    Object result = chain.proceed();
+                    Context moduleContext = env.moduleContext();
+
+                    View rootView = (View) result;
+                    Context context = rootView.getContext();
+
+                    File originalFile = new File(context.getFilesDir(), Main_file);
+                    if (!originalFile.exists()) {
+                        try {
+                            originalFile.createNewFile();
+                        } catch (IOException ignored) {
+                            Toast.makeText(context, moduleContext.getResources().getString(R.string.file_creation_failed), Toast.LENGTH_SHORT).show();
+                            return result;
+                        }
+                    }
+
+                    if (originalFile.length() > 0) {
+                        int lineCount = countLinesInFile(originalFile);
+                        if (lineCount > 0) {
+                            Button button = new Button(context);
+                            button.setText(Integer.toString(lineCount));
+                            button.setId(View.generateViewId());
+                            button.setLayoutParams(new RelativeLayout.LayoutParams(
+                                    RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT));
+                            button.setOnClickListener(v -> {
+                                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(originalFile)))) {
                                     StringBuilder output = new StringBuilder();
+                                    boolean showToast = false;
+                                    SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
+                                    boolean messageShown = prefs.getBoolean("messageShown", false);
+
                                     String line;
                                     while ((line = reader.readLine()) != null) {
+                                        if (line.contains("No content") || line.contains("No name")) {
+                                            if (!messageShown) {
+                                                showToast = true;
+                                                prefs.edit().putBoolean("messageShown", true).apply();
+                                            }
+                                            continue;
+                                        }
                                         output.append(line).append("\n");
                                     }
 
-                                    HorizontalScrollView horizontalScrollView = new HorizontalScrollView(appContext);
-                                    ScrollView verticalScrollView = new ScrollView(appContext);
-                                    TextView textView = new TextView(appContext);
+                                    if (showToast) {
+                                        Toast.makeText(context, moduleContext.getResources().getString(R.string.no_get_restart_app), Toast.LENGTH_SHORT).show();
+                                    }
+
+                                    HorizontalScrollView horizontalScrollView = new HorizontalScrollView(context);
+                                    ScrollView verticalScrollView = new ScrollView(context);
+                                    TextView textView = new TextView(context);
                                     textView.setText(output.toString());
                                     textView.setMaxLines(Integer.MAX_VALUE);
                                     textView.setHorizontallyScrolling(true);
@@ -118,174 +214,67 @@ public class UnsentCap implements IHook {
                                     horizontalScrollView.addView(textView);
                                     verticalScrollView.addView(horizontalScrollView);
 
-                                    new AlertDialog.Builder(appContext)
-                                            .setTitle(moduleContext.getResources().getString(R.string.backup))
+                                    new AlertDialog.Builder(context)
+                                            .setTitle(moduleContext.getResources().getString(R.string.deleted_messages))
                                             .setView(verticalScrollView)
-                                            .setPositiveButton(moduleContext.getResources().getString(R.string.positive_button), null)
+                                            .setPositiveButton(moduleContext.getResources().getString(R.string.positive_button), (dialog, which) -> {
+                                                try (BufferedWriter writer = new BufferedWriter(new FileWriter(new File(context.getFilesDir(), Main_backup), true))) {
+                                                    writer.write(output.toString());
+                                                    new BufferedWriter(new FileWriter(originalFile)).close();
+                                                    Toast.makeText(context, moduleContext.getResources().getString(R.string.content_moved_to_backup), Toast.LENGTH_SHORT).show();
+                                                    prefs.edit().putBoolean("messageShown", false).apply();
+                                                } catch (IOException ignored) {
+                                                    Toast.makeText(context, moduleContext.getResources().getString(R.string.file_move_failed), Toast.LENGTH_SHORT).show();
+                                                }
+
+                                                if (button.getParent() instanceof ViewGroup) {
+                                                    ((ViewGroup) button.getParent()).removeView(button);
+                                                }
+                                            })
                                             .create()
                                             .show();
+
                                 } catch (IOException ignored) {
-                                    Toast.makeText(appContext, moduleContext.getResources().getString(R.string.failed_read_backup_file, Main_backup), Toast.LENGTH_SHORT).show();
+                                    Toast.makeText(context, moduleContext.getResources().getString(R.string.failed_read_backup_file, Main_backup), Toast.LENGTH_SHORT).show();
                                 }
-                            } else {
-                                Toast.makeText(appContext, moduleContext.getResources().getString(R.string.no_backup_found), Toast.LENGTH_SHORT).show();
-                            }
-                        });
+                            });
 
-                        clearFileButton.setOnClickListener(v -> new AlertDialog.Builder(appContext)
-                                .setTitle(moduleContext.getResources().getString(R.string.confirm))
-                                .setMessage(moduleContext.getResources().getString(R.string.confirm_delete))
-                                .setPositiveButton(moduleContext.getResources().getString(R.string.yes), (dialog, which) -> {
-                                    File backupFile = new File(appContext.getFilesDir(), Main_backup);
-                                    if (backupFile.exists()) {
-                                        try (BufferedWriter writer = new BufferedWriter(new FileWriter(backupFile))) {
-                                            writer.write("");
-                                            Toast.makeText(appContext, moduleContext.getResources().getString(R.string.file_content_deleted), Toast.LENGTH_SHORT).show();
-                                        } catch (IOException ignored) {
-                                            Toast.makeText(appContext, moduleContext.getResources().getString(R.string.file_delete_failed), Toast.LENGTH_SHORT).show();
-                                        }
-                                    } else {
-                                        Toast.makeText(appContext, moduleContext.getResources().getString(R.string.file_not_found), Toast.LENGTH_SHORT).show();
-                                    }
-                                })
-                                .setNegativeButton(moduleContext.getResources().getString(R.string.no), null)
-                                .create()
-                                .show());
-
-                        ((ListView) viewGroup.getChildAt(0)).addFooterView(container);
-                    }
-                }
-        );
-
-        XposedHelpers.findAndHookMethod(
-                "com.linecorp.line.chatlist.view.fragment.ChatListPageFragment",
-                loadPackageParam.classLoader, "onCreateView",
-                LayoutInflater.class, ViewGroup.class, android.os.Bundle.class,
-                new XC_MethodHook() {
-                    @Override
-                    protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                        Context moduleContext = AndroidAppHelper.currentApplication().createPackageContext(
-                                "io.github.chipppppppppp.lime", Context.CONTEXT_IGNORE_SECURITY);
-
-                        View rootView = (View) param.getResult();
-                        Context context = rootView.getContext();
-
-                        File originalFile = new File(context.getFilesDir(), Main_file);
-                        if (!originalFile.exists()) {
-                            try {
-                                originalFile.createNewFile();
-                            } catch (IOException ignored) {
-                                Toast.makeText(context, moduleContext.getResources().getString(R.string.file_creation_failed), Toast.LENGTH_SHORT).show();
-                                return;
-                            }
-                        }
-
-                        if (originalFile.length() > 0) {
-                            int lineCount = countLinesInFile(originalFile);
-                            if (lineCount > 0) {
-                                Button button = new Button(context);
-                                button.setText(Integer.toString(lineCount));
-                                button.setId(View.generateViewId());
-                                button.setLayoutParams(new RelativeLayout.LayoutParams(
-                                        RelativeLayout.LayoutParams.WRAP_CONTENT, RelativeLayout.LayoutParams.WRAP_CONTENT));
-                                button.setOnClickListener(v -> {
-                                    try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(originalFile)))) {
-                                        StringBuilder output = new StringBuilder();
-                                        boolean showToast = false;
-                                        SharedPreferences prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
-                                        boolean messageShown = prefs.getBoolean("messageShown", false);
-
-                                        String line;
-                                        while ((line = reader.readLine()) != null) {
-                                            if (line.contains("No content") || line.contains("No name")) {
-                                                if (!messageShown) {
-                                                    showToast = true;
-                                                    prefs.edit().putBoolean("messageShown", true).apply();
-                                                }
-                                                continue;
-                                            }
-                                            output.append(line).append("\n");
-                                        }
-
-                                        if (showToast) {
-                                            Toast.makeText(context, moduleContext.getResources().getString(R.string.no_get_restart_app), Toast.LENGTH_SHORT).show();
-                                        }
-
-                                        HorizontalScrollView horizontalScrollView = new HorizontalScrollView(context);
-                                        ScrollView verticalScrollView = new ScrollView(context);
-                                        TextView textView = new TextView(context);
-                                        textView.setText(output.toString());
-                                        textView.setMaxLines(Integer.MAX_VALUE);
-                                        textView.setHorizontallyScrolling(true);
-                                        textView.setHorizontalScrollBarEnabled(true);
-
-                                        horizontalScrollView.addView(textView);
-                                        verticalScrollView.addView(horizontalScrollView);
-
-                                        new AlertDialog.Builder(context)
-                                                .setTitle(moduleContext.getResources().getString(R.string.deleted_messages))
-                                                .setView(verticalScrollView)
-                                                .setPositiveButton(moduleContext.getResources().getString(R.string.positive_button), (dialog, which) -> {
-                                                    try (BufferedWriter writer = new BufferedWriter(new FileWriter(new File(context.getFilesDir(), Main_backup), true))) {
-                                                        writer.write(output.toString());
-                                                        new BufferedWriter(new FileWriter(originalFile)).close();
-                                                        Toast.makeText(context, moduleContext.getResources().getString(R.string.content_moved_to_backup), Toast.LENGTH_SHORT).show();
-                                                        prefs.edit().putBoolean("messageShown", false).apply();
-                                                    } catch (IOException ignored) {
-                                                        Toast.makeText(context, moduleContext.getResources().getString(R.string.file_move_failed), Toast.LENGTH_SHORT).show();
-                                                    }
-
-                                                    if (button.getParent() instanceof ViewGroup) {
-                                                        ((ViewGroup) button.getParent()).removeView(button);
-                                                    }
-                                                })
-                                                .create()
-                                                .show();
-
-                                    } catch (IOException ignored) {
-                                        Toast.makeText(context, moduleContext.getResources().getString(R.string.failed_read_backup_file, Main_backup), Toast.LENGTH_SHORT).show();
-                                    }
-                                });
-
-                                if (rootView instanceof ViewGroup) {
-                                    ((ViewGroup) rootView).addView(button);
-                                }
+                            if (rootView instanceof ViewGroup) {
+                                ((ViewGroup) rootView).addView(button);
                             }
                         }
                     }
+                    return result;
                 }
         );
-        XposedBridge.hookAllMethods(Application.class, "onCreate", new XC_MethodHook() {
-
-            @Override
-            protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                Application appContext = (Application) param.thisObject;
-                if (appContext == null) {
-                    XposedBridge.log("appContext is null!");
-                    return;
-                }
-
-                Context moduleContext;
-                try {
-                    moduleContext = appContext.createPackageContext(
-                            "io.github.chipppppppppp.lime", Context.CONTEXT_IGNORE_SECURITY);
-                } catch (PackageManager.NameNotFoundException e) {
-                    XposedBridge.log("Failed to create package context: " + e.getMessage());
-                    return;
-                }
-
-                File dbFile1 = appContext.getDatabasePath("naver_line");
-                File dbFile2 = appContext.getDatabasePath("contact");
-                if (!dbFile1.exists() || !dbFile2.exists()) return;
-
-                SQLiteDatabase.OpenParams.Builder builder1 = new SQLiteDatabase.OpenParams.Builder().addOpenFlags(SQLiteDatabase.OPEN_READWRITE);
-                SQLiteDatabase db1 = SQLiteDatabase.openDatabase(dbFile1, builder1.build());
-                SQLiteDatabase.OpenParams.Builder builder2 = new SQLiteDatabase.OpenParams.Builder().addOpenFlags(SQLiteDatabase.OPEN_READWRITE);
-                SQLiteDatabase db2 = SQLiteDatabase.openDatabase(dbFile2, builder2.build());
-
-                hookMessageDeletion(loadPackageParam, appContext, db1, db2);
-                resolveUnresolvedIds(loadPackageParam, appContext, db1, db2, moduleContext);
+        env.hookAllMethods(Application.class, "onCreate", chain -> {
+            Object result = chain.proceed();
+            Application appContext = (Application) chain.getThisObject();
+            if (appContext == null) {
+                env.log("appContext is null!");
+                return result;
             }
+
+            Context moduleContext;
+            try {
+                moduleContext = env.moduleContext();
+            } catch (Exception e) {
+                env.log("Failed to create package context: " + e.getMessage());
+                return result;
+            }
+
+            File dbFile1 = appContext.getDatabasePath("naver_line");
+            File dbFile2 = appContext.getDatabasePath("contact");
+            if (!dbFile1.exists() || !dbFile2.exists()) return result;
+
+            SQLiteDatabase.OpenParams.Builder builder1 = new SQLiteDatabase.OpenParams.Builder().addOpenFlags(SQLiteDatabase.OPEN_READWRITE);
+            SQLiteDatabase db1 = SQLiteDatabase.openDatabase(dbFile1, builder1.build());
+            SQLiteDatabase.OpenParams.Builder builder2 = new SQLiteDatabase.OpenParams.Builder().addOpenFlags(SQLiteDatabase.OPEN_READWRITE);
+            SQLiteDatabase db2 = SQLiteDatabase.openDatabase(dbFile2, builder2.build());
+
+            hookMessageDeletion(env, appContext, db1, db2);
+            resolveUnresolvedIds(appContext, db1, db2, moduleContext);
+            return result;
         });
 
     }
@@ -293,7 +282,7 @@ public class UnsentCap implements IHook {
 
     private String queryDatabase(SQLiteDatabase db, String query, String... selectionArgs) {
         if (db == null) {
-            XposedBridge.log("Database is not initialized.");
+            env.log("Database is not initialized.");
             return null;
         }
         Cursor cursor = db.rawQuery(query, selectionArgs);
@@ -316,38 +305,36 @@ public class UnsentCap implements IHook {
         return count;
     }
 
-    private void hookMessageDeletion(XC_LoadPackage.LoadPackageParam loadPackageParam, Context context, SQLiteDatabase db1, SQLiteDatabase db2) {
+    private void hookMessageDeletion(HookEnv env, Context context, SQLiteDatabase db1, SQLiteDatabase db2) {
         try {
-            XposedBridge.hookAllMethods(
-                    loadPackageParam.classLoader.loadClass(Constants.RESPONSE_HOOK.className),
+            env.hookAllMethods(
+                    env.findClass(Constants.RESPONSE_HOOK.className),
                     Constants.RESPONSE_HOOK.methodName,
-                    new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam param) throws Throwable {
-                            Context appContext = AndroidAppHelper.currentApplication();
-                            if (appContext == null) return;
+                    chain -> {
+                        Object result = chain.proceed();
+                        Context appContext = this.env.currentApplication();
+                        if (appContext == null) return result;
 
-                            File dbFile = appContext.getDatabasePath("naver_line");
-                            if (!dbFile.exists()) return;
+                        File dbFile = appContext.getDatabasePath("naver_line");
+                        if (!dbFile.exists()) return result;
 
-                            SQLiteDatabase.OpenParams dbParams = new SQLiteDatabase.OpenParams.Builder()
-                                    .addOpenFlags(SQLiteDatabase.OPEN_READWRITE)
-                                    .build();
-                            SQLiteDatabase db = SQLiteDatabase.openDatabase(dbFile, dbParams);
-                            String paramValue = param.args[1].toString();
-                            if (!paramValue.contains("type:NOTIFIED_DESTROY_MESSAGE,")) {
+                        SQLiteDatabase.OpenParams dbParams = new SQLiteDatabase.OpenParams.Builder()
+                                .addOpenFlags(SQLiteDatabase.OPEN_READWRITE)
+                                .build();
+                        SQLiteDatabase db = SQLiteDatabase.openDatabase(dbFile, dbParams);
+                        String paramValue = chain.getArg(1).toString();
+                        if (!paramValue.contains("type:NOTIFIED_DESTROY_MESSAGE,")) {
 
-                                if (db != null) db.close(); // 条件を満たさない場合はデータベースをクローズ
-                                return;
-                            }
-                            Context moduleContext = appContext.createPackageContext(
-                                    "io.github.chipppppppppp.lime", Context.CONTEXT_IGNORE_SECURITY);
-                            processMessage(paramValue, moduleContext, db1, db2, context);
-
-                            if (db != null) db.close();
+                            if (db != null) db.close(); // 条件を満たさない場合はデータベースをクローズ
+                            return result;
                         }
+                        Context moduleContext = this.env.moduleContext();
+                        processMessage(paramValue, moduleContext, db1, db2, context);
+
+                        if (db != null) db.close();
+                        return result;
                     });
-        } catch (ClassNotFoundException ignored) {
+        } catch (Throwable ignored) {
         }
     }
 
@@ -423,7 +410,7 @@ public class UnsentCap implements IHook {
                 writer.write(logEntry);
                 writer.newLine();
             } catch (IOException e) {
-                XposedBridge.log("IOException occurred while writing to file: " + e.getMessage());
+                env.log("IOException occurred while writing to file: " + e.getMessage());
             }
         }
     }
@@ -445,7 +432,7 @@ public class UnsentCap implements IHook {
         }
     }
 
-    private void resolveUnresolvedIds(XC_LoadPackage.LoadPackageParam loadPackageParam, Context context, SQLiteDatabase db1, SQLiteDatabase db2, Context moduleContext) {
+    private void resolveUnresolvedIds(Context context, SQLiteDatabase db1, SQLiteDatabase db2, Context moduleContext) {
         String unresolvedFilePath = context.getFilesDir() + "/" + Unresolved_Ids;
         File unresolvedFile = new File(unresolvedFilePath);
         File testFile = new File(context.getFilesDir(), Main_file);

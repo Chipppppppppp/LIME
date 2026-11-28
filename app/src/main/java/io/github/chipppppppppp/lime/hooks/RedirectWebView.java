@@ -9,63 +9,58 @@ import android.webkit.WebView;
 
 import androidx.browser.customtabs.CustomTabsIntent;
 
-import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XposedHelpers;
-import de.robv.android.xposed.callbacks.XC_LoadPackage;
-
-import io.github.chipppppppppp.lime.LimeOptions;
+import io.github.chipppppppppp.lime.HookEnv;
 
 public class RedirectWebView implements IHook {
     @Override
-    public void hook(LimeOptions limeOptions, XC_LoadPackage.LoadPackageParam loadPackageParam) throws Throwable {
-        if (!limeOptions.redirectWebView.checked) return;
+    public void hook(HookEnv env) throws Throwable {
+        if (!env.options.redirectWebView.checked) return;
 
-        XposedHelpers.findAndHookMethod(
-                loadPackageParam.classLoader.loadClass("jp.naver.line.android.activity.iab.InAppBrowserActivity"),
+        env.hookMethod(
+                env.findClass(Constants.IN_APP_BROWSER_ACTIVITY),
                 "onResume",
-                new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
-                        Activity activity = (Activity) param.thisObject;
-                        View rootView = activity.getWindow().getDecorView().getRootView();
-                        WebView webView = findWebView(rootView);
+                new Class<?>[0],
+                chain -> {
+                    Activity activity = (Activity) chain.getThisObject();
+                    View rootView = activity.getWindow().getDecorView().getRootView();
+                    WebView webView = findWebView(rootView);
 
-                        if (webView != null) {
-                            String currentUrl = webView.getUrl();
+                    if (webView != null) {
+                        String currentUrl = webView.getUrl();
 
-                            if (currentUrl != null && (
-                                    currentUrl.startsWith("https://account-center.lylink.yahoo.co.jp") ||
-                                            currentUrl.startsWith("https://access.line.me") ||
-                                            currentUrl.startsWith("https://id.lylink.yahoo.co.jp/federation/ly/normal/callback/first") ||
-                                            currentUrl.startsWith("https://liff.line.me") ||
-                                            currentUrl.startsWith("https://lin.ee") ||
-                                            currentUrl.startsWith("https://line.me/R/") ||
-                                            currentUrl.startsWith("line://")
-                            )
-                            ) {
-                                return;
-                            }
-
-                            webView.setVisibility(View.GONE);
-                            webView.stopLoading();
-
-                            Uri uri = Uri.parse(currentUrl);
-
-                            if (limeOptions.openInBrowser.checked) {
-                                Intent intent = new Intent(Intent.ACTION_VIEW);
-                                intent.setData(uri);
-                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                                activity.startActivity(intent);
-                            } else {
-                                CustomTabsIntent tabsIntent = new CustomTabsIntent.Builder()
-                                        .setShowTitle(true)
-                                        .build();
-                                tabsIntent.launchUrl(activity, uri);
-                            }
-
-                            activity.finish();
+                        if (currentUrl != null && (
+                                currentUrl.startsWith("https://account-center.lylink.yahoo.co.jp") ||
+                                        currentUrl.startsWith("https://access.line.me") ||
+                                        currentUrl.startsWith("https://id.lylink.yahoo.co.jp/federation/ly/normal/callback/first") ||
+                                        currentUrl.startsWith("https://liff.line.me") ||
+                                        currentUrl.startsWith("https://lin.ee") ||
+                                        currentUrl.startsWith("https://line.me/R/") ||
+                                        currentUrl.startsWith("line://")
+                        )
+                        ) {
+                            return chain.proceed();
                         }
+
+                        webView.setVisibility(View.GONE);
+                        webView.stopLoading();
+
+                        Uri uri = Uri.parse(currentUrl);
+
+                        if (env.options.openInBrowser.checked) {
+                            Intent intent = new Intent(Intent.ACTION_VIEW);
+                            intent.setData(uri);
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            activity.startActivity(intent);
+                        } else {
+                            CustomTabsIntent tabsIntent = new CustomTabsIntent.Builder()
+                                    .setShowTitle(true)
+                                    .build();
+                            tabsIntent.launchUrl(activity, uri);
+                        }
+
+                        activity.finish();
                     }
+                    return chain.proceed();
                 }
         );
     }
