@@ -78,6 +78,9 @@
     <string name="no_backup_found">未發現備份</string>
     <string name="no_get_restart_app">無法正常獲取，請重新啟動應用程式</string>
 
+    <string name="switch_bypass_vguard">繞過 LINE Pay 的 root 偵測（V-Key）</string>
+
+    <!-- LINE Pay -->
     <!-- TODO: Fix name -->
     <string name="NaviColor">將導航列的顏色設為黑色</string>
     <string name="ReadChecker">確認群組的已讀者</string>

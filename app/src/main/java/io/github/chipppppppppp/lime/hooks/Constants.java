@@ -51,5 +51,8 @@ public class Constants {
 
     // Non-obfuscated classes that moved packages between releases
     static final String IN_APP_BROWSER_ACTIVITY = "com.linecorp.line.iab.browser.impl.InAppBrowserActivity";
+    // LINE Pay's V-Key (VGuard) detection screen. Not obfuscated, but it moved packages between
+    // LINE Pay releases, so BypassVGuard resolves it through the loader and tolerates its absence.
+    static final String VGUARD_DETECTION_ACTIVITY = "com.linecorp.line.pay.base.common.security.VGuardDetectionActivity";
     static final String WELCOME_FRAGMENT = "com.linecorp.line.registration.ui.fragment.WelcomeFragment";
 }

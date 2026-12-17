@@ -16,6 +16,7 @@ import io.github.chipppppppppp.lime.hooks.AddRegistrationOptions;
 import io.github.chipppppppppp.lime.hooks.Archived;
 import io.github.chipppppppppp.lime.hooks.AutomaticBackup;
 import io.github.chipppppppppp.lime.hooks.BlockTracking;
+import io.github.chipppppppppp.lime.hooks.BypassVGuard;
 import io.github.chipppppppppp.lime.hooks.CheckHookTargetVersion;
 import io.github.chipppppppppp.lime.hooks.Constants;
 import io.github.chipppppppppp.lime.hooks.EmbedOptions;
@@ -76,6 +77,7 @@ public class Main implements IXposedHookLoadPackage, IXposedHookInitPackageResou
             new NaviColor(),
             new AutomaticBackup(),
             new ReadChecker(),
+            new BypassVGuard(),
             new ModifyResponse(),
             new OutputRequest()
     };

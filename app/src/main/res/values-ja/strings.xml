@@ -78,6 +78,9 @@
     <string name="no_backup_found">何もバックアップされていません</string>
     <string name="no_get_restart_app">正しく取得できませんでした。\nアプリを再起動してください</string>
 
+    <string name="switch_bypass_vguard">LINE Pay の root 検出を回避 (V-Key)</string>
+
+    <!-- LINE Pay -->
     <!-- TODO: Fix name -->
     <string name="NaviColor">ナビゲーションバーの色を黒に設定</string>
     <string name="ReadChecker">グループの既読者を確認</string>
